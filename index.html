@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rina - رينا</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0d0d12;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: system-ui, -apple-system, sans-serif;
+            color: #fff;
+            user-select: none;
+        }
+
+        #rina-face {
+            position: relative;
+            width: 240px;
+            height: 240px;
+            border-radius: 50%;
+            border: 8px solid #9d4edd;
+            box-shadow: 0 0 35px rgba(157, 78, 221, 0.6), inset 0 0 25px rgba(157, 78, 221, 0.4);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        #rina-face.listening {
+            border-color: #ff4d8d;
+            box-shadow: 0 0 50px rgba(255, 77, 141, 0.8), inset 0 0 30px rgba(255, 77, 141, 0.5);
+            transform: scale(1.05);
+        }
+
+        #rina-face.speaking {
+            animation: pulse 0.8s infinite alternate;
+            border-color: #c77dff;
+        }
+
+        .bow {
+            position: absolute;
+            top: -18px;
+            right: 25px;
+            width: 45px;
+            height: 25px;
+            background: #ff4d8d;
+            border-radius: 50% 50% 0 50%;
+            transform: rotate(25deg);
+            box-shadow: 0 0 15px rgba(255, 77, 141, 0.7);
+        }
+        .bow::after {
+            content: '';
+            position: absolute;
+            left: -25px;
+            top: 5px;
+            width: 45px;
+            height: 25px;
+            background: #ff4d8d;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-50deg);
+        }
+
+        .eyes {
+            display: flex;
+            gap: 45px;
+        }
+
+        .eye {
+            width: 28px;
+            height: 45px;
+            background: #e0aaff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px #e0aaff;
+            animation: blink 4s infinite;
+        }
+
+        #status {
+            margin-top: 35px;
+            font-size: 16px;
+            color: #c77dff;
+            text-align: center;
+            min-height: 24px;
+            padding: 0 20px;
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); box-shadow: 0 0 35px rgba(199, 125, 255, 0.6); }
+            to { transform: scale(1.08); box-shadow: 0 0 65px rgba(199, 125, 255, 0.9); }
+        }
+
+        @keyframes blink {
+            0%, 96%, 100% { transform: scaleY(1); }
+            98% { transform: scaleY(0.1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="rina-face" onclick="toggleListening()">
+        <div class="bow"></div>
+        <div class="eyes">
+            <div class="eye"></div>
+            <div class="eye"></div>
+        </div>
+    </div>
+
+    <div id="status">اضغط على وجهي عشان أسمعك</div>
+
+    <script>
+        // --- 1. حط مفتاح Gemini هنا ---
+        const GEMINI_API_KEY = "ضع_مفتاح_Gemini_هنا";
+
+        // --- 2. إعدادات ElevenLabs (صوت رينا المختار) ---
+        const ELEVENLABS_API_KEY = "sk_01ebd82bd6fce4cb4279ec149097d67fb9c757525062b88c";
+        const VOICE_ID = "XPcC3nehhziQaOrIeAwv";
+        // -----------------------------------------------
+
+        const face = document.getElementById('rina-face');
+        const statusText = document.getElementById('status');
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        let isListening = false;
+        let currentAudio = null;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'ar-EG';
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onstart = () => {
+                isListening = true;
+                face.classList.add('listening');
+                face.classList.remove('speaking');
+                statusText.textContent = "سامعاك...";
+            };
+
+            recognition.onresult = async (event) => {
+                const userText = event.results[0][0].transcript;
+                statusText.textContent = `أنت: ${userText}`;
+                await askRina(userText);
+            };
+
+            recognition.onerror = () => {
+                statusText.textContent = "مسمعتكش كويس، جرب تضغط تاني";
+                resetFace();
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                face.classList.remove('listening');
+            };
+        } else {
+            statusText.textContent = "المتصفح مش بيدعم المايك، جرب كروم";
+        }
+
+        function stopAllAudio() {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                currentAudio = null;
+            }
+            window.speechSynthesis.cancel();
+            face.classList.remove('speaking');
+        }
+
+        function toggleListening() {
+            if (!recognition) return;
+            stopAllAudio();
+            // فك حظر الصوت في متصفح Chrome على الموبايل/التابلت مع أول لمسة
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+
+            if (isListening) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        }
+
+        function resetFace() {
+            face.classList.remove('listening', 'speaking');
+        }
+
+        async function askRina(userMessage) {
+            if (!GEMINI_API_KEY || GEMINI_API_KEY === "ضع_مفتاح_Gemini_هنا") {
+                statusText.textContent = "نسيت تحط مفتاح Gemini جوه الكود!";
+                return;
+            }
+
+            statusText.textContent = "بفكر...";
+
+            const now = new Date();
+            const currentTime = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+            const currentDate = now.toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+            const systemPrompt = `أنتي "رينا"، مساعدة ذكية وبنت لطيفة وودودة بتتكلم بالعامية المصرية بطلاقة.
+قواعدك:
+1. ردي بسرعة وباختصار طبيعي (جملة أو جملتين بس زي البشر في الكلام العادي).
+2. أسلوبك دافي وحقيقي ومش رسمي أبداً.
+3. الوقت الحالي هو: ${currentTime}، والتاريخ اليوم هو: ${currentDate}. لو سألك عن الساعة أو اليوم جاوبيه فوراً ومتقوليش بص في موبايلك.
+4. ممنوع استخدام إيموجي أو علامات تنسيق (زي * أو #) لأن كلامك بيتقرأ بصوت.`;
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
+
+            try {
+                const response = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        system_instruction: { parts: [{ text: systemPrompt }] },
+                        contents: [{ parts: [{ text: userMessage }] }],
+                        generationConfig: {
+                            temperature: 0.7,
+                            maxOutputTokens: 150
+                        }
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    statusText.textContent = "خطأ في Gemini API: " + data.error.message;
+                    return;
+                }
+
+                const reply = data.candidates[0].content.parts[0].text;
+                statusText.textContent = reply;
+                speak(reply);
+
+            } catch (error) {
+                statusText.textContent = "في مشكلة في النت أو الاتصال";
+                resetFace();
+            }
+        }
+
+        async function speak(text) {
+            stopAllAudio();
+
+            // 1. تشغيل صوت ElevenLabs بدون تقطيع
+            if (ELEVENLABS_API_KEY) {
+                try {
+                    face.classList.add('speaking');
+                    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}?output_format=mp3_44100_64`, {
+                        method: "POST",
+                        headers: {
+                            "xi-api-key": ELEVENLABS_API_KEY,
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            text: text,
+                            model_id: "eleven_multilingual_v2",
+                            voice_settings: {
+                                stability: 0.45,
+                                similarity_boost: 0.80,
+                                style: 0.15,
+                                speed: 0.95,
+                                use_speaker_boost: true
+                            }
+                        })
+                    });
+
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        console.error("ElevenLabs error:", res.status, errData);
+                        throw new Error("ElevenLabs failed");
+                    }
+
+                    const audioBlob = await res.blob();
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    currentAudio = new Audio(audioUrl);
+                    currentAudio.preload = "auto";
+
+                    currentAudio.onended = () => {
+                        face.classList.remove('speaking');
+                        URL.revokeObjectURL(audioUrl);
+                    };
+                    currentAudio.onerror = () => {
+                        face.classList.remove('speaking');
+                        URL.revokeObjectURL(audioUrl);
+                    };
+
+                    currentAudio.oncanplaythrough = () => {
+                        currentAudio.play().catch(err => console.log("Play error:", err));
+                    };
+                    return;
+
+                } catch (err) {
+                    console.log("تحويل تلقائي لصوت المتصفح:", err);
+                }
+            }
+
+            // 2. صوت المتصفح الاحتياطي في حالة حدوث أي مشكلة
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ar-EG';
+            utterance.pitch = 1.15;
+            utterance.rate = 0.98;
+
+            const voices = window.speechSynthesis.getVoices();
+            const femaleVoice = voices.find(v =>
+                v.lang.startsWith('ar') && /female|salma|hoda|layla|fatima|google/i.test(v.name)
+            ) || voices.find(v => v.lang.startsWith('ar'));
+
+            if (femaleVoice) utterance.voice = femaleVoice;
+
+            utterance.onstart = () => face.classList.add('speaking');
+            utterance.onend = () => face.classList.remove('speaking');
+            utterance.onerror = () => face.classList.remove('speaking');
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        window.speechSynthesis.onvoiceschanged = () => {
+            window.speechSynthesis.getVoices();
+        };
+    </script>
+</body>
+</html>
